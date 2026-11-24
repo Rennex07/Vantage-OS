@@ -10,5 +10,6 @@
 #define TOUCH_FLIP_Y 1
 
 uint32_t touch_init(void);
+void touch_set_landscape(uint32_t landscape);
 /* Returns 1 when an event is available, otherwise 0 and type NONE. */
 uint32_t touch_read(TouchContact* contact);

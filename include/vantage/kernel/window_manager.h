@@ -22,5 +22,9 @@ struct Window {
 };
 
 void env_Init(uint32_t width, uint32_t height);
+int env_display_mode(uint64_t mode);
+#ifndef VANTAGE_SIM
+void env_restore_display_mode(void);
+#endif
 void env_DrawWindow(Window* window);
 void env_ListenTouch(Window* window, const TouchEvent* event);

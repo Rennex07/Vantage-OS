@@ -15,7 +15,9 @@ from unicorn import arm64_const as regs
 from cpu import COUNTER_HZ, CpuMachine, X, USER_BASE, USER_END, OK
 from memory_management import Image, Machine
 
+CONSOLE_TOP_ROW = 4
 EVENT_WAIT = 14
+WORDMARK_SYMBOL = 7
 STACK_BYTES = 16384
 
 
@@ -24,6 +26,10 @@ class TerminalMachine(CpuMachine):
         super().__init__(image)
         self.keys, self.touches, self.rows, self.output = [], [], {}, bytearray()
         self.buttons = []
+        self.desktop_labels = []
+        self.desktop_symbols = []
+        self.motion_frames = []
+        self.animate_desktop = False
         self.app_clock_us = 0
         self.presentations = 0
         self.parked = False
@@ -35,7 +41,12 @@ class TerminalMachine(CpuMachine):
         self.stub('key_read', self.key)
         self.stub('touch_read', self.touch)
         self.stub('canvas_text_row', self.text_row)
+        self.stub('canvas_text_row_at', self.positioned_text_row)
         self.stub('canvas_button', self.button)
+        self.stub('canvas_overlay', self.overlay)
+        self.stub('canvas_glass', result=1)
+        self.stub('canvas_wallpaper', self.wallpaper)
+        self.stub('canvas_motion', self.motion)
         self.stub('canvas_present', self.present)
         self.stub('canvas_clear', lambda *_: self.rows.clear())
         self.stub('time_us', lambda *_: self.app_clock_us & 0xffffffff)
@@ -54,9 +65,13 @@ class TerminalMachine(CpuMachine):
         self.uc.mem_write(pointer, struct.pack('<IiiI', event_type, x, y, ids[0] if ids else 0))
         return bool(event_type)
 
-    def text_row(self, pointer, *_):
+    def positioned_text_row(self, x, pointer, *_):
+        assert x == 24
+        return self.text_row(pointer, columns=54)
+
+    def text_row(self, pointer, *_, columns=60):
         row, length, fg, bg, cursor, text = struct.unpack('<5I96s', self.uc.mem_read(pointer, 116))
-        assert row < 50 and length == 60
+        assert row < 50 and length == columns
         assert not USER_BASE <= pointer < USER_END, 'drawing received a user pointer'
         self.rows[row] = text[:length].decode('ascii').rstrip()
         return 1
@@ -67,8 +82,29 @@ class TerminalMachine(CpuMachine):
         self.buttons.append(button)
         return 1
 
+    def wallpaper(self, *_):
+        self.desktop_labels.clear()
+        self.desktop_symbols.clear()
+        self.rows.clear()
+        return 1
+
+    def overlay(self, pointer, *_):
+        _, _, _, kind, payload = struct.unpack('<4I48s', self.uc.mem_read(pointer, 64))
+        assert not USER_BASE <= pointer < USER_END, 'drawing received a user pointer'
+        if kind == 0:
+            self.desktop_labels.append(payload.split(b'\0', 1)[0].decode('ascii', errors='replace'))
+        elif kind == 4:
+            self.desktop_symbols.append(struct.unpack_from('<I', payload)[0])
+        return 1
+
     def present(self, *_):
         self.presentations += 1
+
+    def motion(self, pointer, *_):
+        if not self.animate_desktop:
+            return 0
+        self.motion_frames.append(struct.unpack('<14I2i', self.uc.mem_read(pointer, 64)))
+        return 1
 
     def syscall(self, uc, address, size, _):
         if self.parked:
@@ -103,7 +139,7 @@ class TerminalMachine(CpuMachine):
             self.start('task_run')
         self.step()
         if terminal:
-            self.tap(75, 66)
+            self.tap(126, 752)
             self.step()
 
     def tap(self, x, y):
@@ -124,6 +160,33 @@ class TerminalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls): cls.image = Image(sys.argv[1])
 
+    def test_quick_settings_travels_at_a_fixed_compact_size(self):
+        m = TerminalMachine(self.image)
+        m.animate_desktop = True
+        m.launch(terminal=False)
+        m.keys.append((1, ord('i')))
+        m.step()
+
+        def frame(time):
+            m.app_clock_us = time
+            m.step()
+            motion = m.motion_frames[-1]
+            self.assertEqual(motion[0], 2)
+            x, y, width, height = motion[5:9]
+            return (x + width // 2, y + height // 2), (width, height), motion[9]
+
+        source, pressed, alpha = frame(23000)
+        self.assertEqual((source, alpha), ((438, 12), 0))
+        self.assertLess(pressed[0], 68)
+        first, compact, alpha = frame(90000)
+        second, same_size, still_hidden = frame(150000)
+        self.assertEqual((compact, same_size), ((48, 12), (48, 12)))
+        self.assertLess(second[0], first[0])
+        self.assertEqual((alpha, still_hidden), (0, 0))
+        destination, expands, _ = frame(218000)
+        self.assertEqual(destination, (254, 139))
+        self.assertGreater(expands[0], compact[0])
+
     def test_idle_timer_services_devices_and_wakes_home_on_input(self):
         m = TerminalMachine(self.image)
         m.model_idle_timer = True
@@ -132,7 +195,7 @@ class TerminalTests(unittest.TestCase):
         def poll(*_):
             polls.append(m.idle_timer_wakes)
             if m.idle_timer_wakes >= 2 and all(wake < 2 for wake in polls[:-1]):
-                m.touches.extend(((1, 185, 66), (3, 185, 66)))
+                m.touches.extend(((1, 202, 752), (3, 202, 752)))
             return 0
 
         m.stub('pi4_drivers_poll', poll)
@@ -160,28 +223,28 @@ class TerminalTests(unittest.TestCase):
     def test_home_opens_terminal_and_returns_without_losing_input(self):
         m = TerminalMachine(self.image)
         m.launch(terminal=False)
-        self.assertEqual(m.rows[1].strip(), 'Vantage OS')
+        self.assertIn(WORDMARK_SYMBOL, m.desktop_symbols)
         presentations = m.presentations
         m.tap(350, 66)
         self.assertEqual(m.presentations, presentations)
-        m.tap(185, 66)
+        m.tap(202, 752)
         self.assertEqual(m.rows[7].strip(), 'Files')
         self.assertIn('Storage unavailable', m.rows[12])
         m.tap(40, 50)
-        m.tap(295, 66)
+        m.tap(278, 752)
         self.assertEqual(m.rows[7].strip(), 'Network')
         self.assertIn('No IP address', m.rows[14])
         m.tap(40, 50)
-        m.tap(75, 66)
+        m.tap(126, 752)
         m.step()
         m.keys.append((1, ord('x')))
         m.step()
-        self.assertEqual(m.rows[5], '> x')
-        m.tap(40, 16)
-        self.assertEqual(m.rows[1].strip(), 'Vantage OS')
-        m.tap(75, 66)
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW + 3], '> x')
+        m.tap(52, 34)
+        self.assertIn(WORDMARK_SYMBOL, m.desktop_symbols)
+        m.tap(126, 752)
         m.step()
-        self.assertEqual(m.rows[5], '> x')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW + 3], '> x')
 
     def test_bluetooth_tile_opens_by_keyboard_when_unavailable(self):
         m = TerminalMachine(self.image)
@@ -199,7 +262,7 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(m.presentations, presentations)
         m.keys.append((6, 0))
         m.step()
-        self.assertEqual(m.rows[1].strip(), 'Vantage OS')
+        self.assertIn(WORDMARK_SYMBOL, m.desktop_symbols)
 
     def test_bluetooth_scan_refreshes_device_details_and_status(self):
         if 'pi4_bt_status' not in self.image.symbols:
@@ -229,7 +292,7 @@ class TerminalTests(unittest.TestCase):
         m.stub('pi4_bt_scan_start', scan)
         m.stub('pi4_bt_device', device)
         m.launch(terminal=False)
-        m.tap(405, 66)
+        m.tap(354, 752)
         self.assertEqual(m.rows[9].strip(), 'Starting Bluetooth...')
 
         state = 2  # BT_READY
@@ -266,8 +329,8 @@ class TerminalTests(unittest.TestCase):
     def test_isolated_app_uses_its_own_stack_and_real_kernel_stats(self):
         m = TerminalMachine(self.image)
         m.launch()
-        self.assertEqual(m.rows[2], 'Vantage terminal')
-        self.assertEqual(m.rows[5], '>')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], 'Vantage terminal')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW + 3], '>')
         m.command('help')
         self.assertIn('Show commands', m.output.decode())
         m.command('mem')
@@ -275,8 +338,8 @@ class TerminalTests(unittest.TestCase):
         self.assertIn('Heap used: 0/8388608 bytes', m.output.decode())
         self.assertNotIn('Simulator', m.output.decode())
         m.command('clear')
-        self.assertEqual(m.rows[2], '>')
-        self.assertTrue(all(not text for row, text in m.rows.items() if 2 < row < 33))
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '>')
+        self.assertTrue(all(not text for row, text in m.rows.items() if CONSOLE_TOP_ROW < row < 32))
         self.assertTrue(any(b[-1].startswith(b'Shift') for b in m.buttons))
         # Tap H, E, L, P and ENTER through the linked touch syscall path.
         for x, y in ((286, 661), (124, 611), (425, 661), (448, 611), (425, 761)):
@@ -304,10 +367,10 @@ class TerminalTests(unittest.TestCase):
         m.touches.extend(((1, 286, 661, 2), (1, 124, 611, 6), (3, 124, 611, 6),
                           (1, 425, 661, 6), (2, 0, 500, 6), (3, 425, 661, 6)))
         m.step()
-        self.assertEqual(m.rows[2], '> e')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> e')
         m.touches.append((3, 286, 661, 2))
         m.step()
-        self.assertEqual(m.rows[2], '> eh')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> eh')
 
     def test_delete_hold_delay_repeat_release_drag_and_clock_wrap(self):
         m = TerminalMachine(self.image)
@@ -317,38 +380,38 @@ class TerminalTests(unittest.TestCase):
         m.app_clock_us = 0xfffffff0
         m.touches.append((1, 435, 711))
         m.step()
-        self.assertEqual(m.rows[2], '> abcde')  # First delete is immediate.
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> abcde')  # First delete is immediate.
         for elapsed, expected in ((399999, '> abcde'), (1, '> abcd'),
                                   (69999, '> abcd'), (1, '> abc'), (1000000, '> ab')):
             m.app_clock_us += elapsed
             m.step()
-            self.assertEqual(m.rows[2], expected)
+            self.assertEqual(m.rows[CONSOLE_TOP_ROW], expected)
         m.touches.append((3, 435, 711))
         m.app_clock_us += 1000000
         m.step()
-        self.assertEqual(m.rows[2], '> ab')  # No release delete or late repeat.
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> ab')  # No release delete or late repeat.
         m.touches.append((1, 435, 711))
         m.step()
-        self.assertEqual(m.rows[2], '> a')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> a')
         m.touches.append((2, 0, 500))
         m.app_clock_us += 1000000
         m.step()
-        self.assertEqual(m.rows[2], '> a')  # Drag out stops repeat.
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> a')  # Drag out stops repeat.
         m.touches.append((3, 435, 711))
         m.step()
-        self.assertEqual(m.rows[2], '> a')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], '> a')
         m.touches.append((1, 435, 711))
         m.step()
         for _ in range(3):
             m.app_clock_us += 500000
             m.step()
-            self.assertEqual(m.rows[2], '>')  # Empty input stays bounded.
+            self.assertEqual(m.rows[CONSOLE_TOP_ROW], '>')  # Empty input stays bounded.
 
     def test_linked_syscall_rejects_buffers_from_kernel_callers(self):
         # Without a calling process there is no address space to resolve against.
         m = TerminalMachine(self.image)
         m.boot(cores=1)
-        for call in (1, 4, 6, 7, 8, 10, 11, 13):
+        for call in (1, 4, 6, 7, 8, 10, 11, 13, 44, 45, 47):
             for pointer in (0, self.image.symbols['__kernel_stack_top'] - 256, USER_BASE, USER_BASE + 4096,
                             USER_END - 256):
                 with self.subTest(call=call, pointer=hex(pointer)):

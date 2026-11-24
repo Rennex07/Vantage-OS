@@ -189,6 +189,45 @@ class DisplayMailboxTests(unittest.TestCase):
         m.call_instruction_limit = 200_000_000
         self.assertEqual(m.call('mbox_call', 8), 0)
 
+    def test_glass_draws_in_logical_coordinates_on_rotated_surface(self):
+        m = self.m
+        surface, request = 0x6400000, 0x7000000
+        m.call('render_init', m.image.symbols['renderer'], surface, 800, 480)
+        blue = struct.pack('<I', 0x000000ff) * 800
+        red = struct.pack('<I', 0x00ff0000) * 800
+        m.uc.mem_write(surface, blue * 440 + red * 40)
+        m.uc.mem_write(request, struct.pack('<9I', 480, 16, 48, 48, 16, 2, 0, 0, 0))
+        self.assertEqual(m.call('canvas_glass', request), 0)
+        if 'frame_pending' in m.image.symbols:
+            self.assertEqual(m.get32('frame_pending'), 0)
+
+        m.uc.mem_write(request, struct.pack('<9I', 16, 16, 48, 48, 16, 2, 0, 0, 0))
+        self.assertEqual(m.call('canvas_glass', request), 1)
+        if 'frame_pending' in m.image.symbols:
+            self.assertEqual(m.get32('frame_pending'), 1)
+
+        def logical_pixel(x, y):
+            address = surface + 4 * ((479 - x) * 800 + y)
+            return struct.unpack('<I', m.uc.mem_read(address, 4))[0]
+
+        self.assertEqual(logical_pixel(16, 16), 0x00ff0000)
+        seam = logical_pixel(39, 40)
+        self.assertTrue(seam >> 16 and seam & 255)
+        self.assertEqual(logical_pixel(39, 70), 0x00ff0000)
+
+    def test_landscape_canvas_and_cursor_follow_scanout_axes(self):
+        if 'fb_cursor_poll' not in self.image.symbols:
+            self.skipTest('requires a USB-enabled build')
+        m = CursorMachine(self.image)
+        m.call('fb_set_landscape', 1)
+        m.call('put_pixel', 700, 120, 0x00cba6f7)
+        pixel = struct.unpack('<I', m.uc.mem_read(0x6400000 + (120 * 800 + 700) * 4, 4))[0]
+        self.assertEqual(pixel, 0x00cba6f7)
+        m.cursor = (799, 479)
+        m.call('fb_swap')
+        self.assertEqual(m.scanout_pixel(799, 479), 0)
+        self.assertEqual(m.scanout_pixel(800, 479), m.base_color)
+
     def test_cursor_refreshes_completed_frame_and_clips_to_scanout(self):
         if 'fb_cursor_poll' not in self.image.symbols:
             self.skipTest('requires a USB-enabled build')

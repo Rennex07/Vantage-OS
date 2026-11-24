@@ -280,12 +280,38 @@ uint32_t sys_canvas_text_row(const TextRow* row) {
     return (uint32_t)syscall(SYS_CANVAS_TEXT_ROW, (uint64_t)(uintptr_t)row);
 }
 
+uint32_t sys_canvas_text_row_at(uint32_t x, const TextRow* row) {
+    if (!row) return 0;
+    TextRowAt request = { .x = x, .row = *row };
+    return (uint32_t)syscall(SYS_CANVAS_TEXT_ROW_AT, (uint64_t)(uintptr_t)&request);
+}
+
 uint32_t sys_canvas_button(const CanvasButton* button) {
     return (uint32_t)syscall(SYS_CANVAS_BUTTON, (uint64_t)(uintptr_t)button);
 }
 
+uint32_t sys_canvas_glass(const CanvasGlass* glass) {
+    return (uint32_t)syscall(SYS_CANVAS_GLASS, (uint64_t)(uintptr_t)glass);
+}
+
+uint32_t sys_canvas_overlay(const CanvasOverlay* overlay) {
+    return (uint32_t)syscall(SYS_CANVAS_OVERLAY, (uint64_t)(uintptr_t)overlay);
+}
+
+uint32_t sys_canvas_wallpaper(void) {
+    return (uint32_t)syscall(SYS_CANVAS_WALLPAPER, 0);
+}
+
+uint32_t sys_canvas_motion(const CanvasMotion* motion) {
+    return (uint32_t)syscall(SYS_CANVAS_MOTION, (uint64_t)(uintptr_t)motion);
+}
+
 uint32_t sys_console_info(ConsoleInfo* info) {
     return (uint32_t)syscall(SYS_CONSOLE_INFO, (uint64_t)(uintptr_t)info);
+}
+
+int sys_display_mode(uint32_t mode) {
+    return (int)(uint32_t)syscall(SYS_DISPLAY_MODE, mode);
 }
 
 void sys_frame_wait(void) {

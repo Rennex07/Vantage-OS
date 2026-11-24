@@ -19,6 +19,12 @@ static Slot slots[PANEL_CONTACTS_MAX];
 static TouchContact queue[QUEUE_SIZE];
 static uint32_t next, count;
 static int last_x, last_y;
+static uint32_t landscape_canvas;
+
+void touch_set_landscape(uint32_t landscape) {
+    landscape_canvas = landscape;
+    next = count = 0;
+}
 
 static void emit(TouchEventType type, uint32_t id, const Slot* slot) {
     queue[count++] = (TouchContact){ {type, slot->x, slot->y}, id };
@@ -55,7 +61,8 @@ static void poll(void) {
         int raw_y = ((p[2] & 0xf) << 8) | p[3];
         int panel_x = TOUCH_FLIP_X ? TOUCH_WIDTH - 1 - raw_x : raw_x;
         int panel_y = TOUCH_FLIP_Y ? TOUCH_HEIGHT - 1 - raw_y : raw_y;
-        int x = TOUCH_HEIGHT - 1 - panel_y, y = panel_x;
+        int x = landscape_canvas ? panel_x : TOUCH_HEIGHT - 1 - panel_y;
+        int y = landscape_canvas ? panel_y : panel_x;
         uint32_t moved = x != slot->x || y != slot->y;
         slot->x = x;
         slot->y = y;

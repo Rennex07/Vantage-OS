@@ -68,8 +68,14 @@ void sys_canvas_present(void);
 
 uint32_t sys_key_read(KeyEvent* event);
 uint32_t sys_canvas_text_row(const TextRow* row);
+uint32_t sys_canvas_text_row_at(uint32_t x, const TextRow* row);
 uint32_t sys_canvas_button(const CanvasButton* button);
+uint32_t sys_canvas_glass(const CanvasGlass* glass);
+uint32_t sys_canvas_overlay(const CanvasOverlay* overlay);
+uint32_t sys_canvas_wallpaper(void);
+uint32_t sys_canvas_motion(const CanvasMotion* motion);
 uint32_t sys_console_info(ConsoleInfo* info);
+int sys_display_mode(uint32_t mode);
 void sys_frame_wait(void);
 uint32_t sys_time_us(void); /* Wrapping monotonic microseconds. */
 void sys_console_write(const char* text, size_t length);

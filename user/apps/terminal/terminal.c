@@ -483,6 +483,36 @@ static void clear(Terminal* t, const char* args, uint32_t op) {
 static void echo(Terminal* t, const char* args, uint32_t op) { (void)op; write(t, args); put(t, '\n'); }
 static void pwd(Terminal* t, const char* args, uint32_t op) { (void)args; (void)op; write(t, t->cwd); put(t, '\n'); }
 static void net(Terminal* t, const char* args, uint32_t op) { (void)op; terminal_net_command(t, args); }
+
+static uint32_t mode_argument(const char* args, const char* name) {
+    while (*name && *args == *name) { args++; name++; }
+    if (*name) return 0;
+    while (*args == ' ') args++;
+    return !*args;
+}
+
+static void mode(Terminal* t, const char* args, uint32_t op) {
+    (void)op;
+    uint32_t requested;
+    int current = sys_display_mode(DISPLAY_MODE_CURRENT);
+    if (!*args) {
+        if (current == DISPLAY_MODE_HORIZONTAL) write(t, "Horizontal (800x480).\n");
+        else if (current == DISPLAY_MODE_PORTRAIT) write(t, "Portrait (480x800).\n");
+        else write(t, "Display mode unavailable.\n");
+        return;
+    }
+    if (mode_argument(args, "horizontal") || mode_argument(args, "landscape"))
+        requested = DISPLAY_MODE_HORIZONTAL;
+    else if (mode_argument(args, "portrait")) requested = DISPLAY_MODE_PORTRAIT;
+    else { write(t, "Usage: mode [horizontal | landscape | portrait]\n"); return; }
+
+    int result = sys_display_mode(requested);
+    if (result < 0) { write(t, "Display mode change failed.\n"); return; }
+    t->layout_changed |= (uint32_t)current != requested;
+    write(t, requested == DISPLAY_MODE_HORIZONTAL ? "Horizontal (800x480)" : "Portrait (480x800)");
+    write(t, result == DISPLAY_MODE_VOLATILE ? " for this session (could not save).\n" : " saved.\n");
+}
+
 static void about(Terminal* t, const char* args, uint32_t op) {
     (void)args; (void)op;
     write(t, "Vantage-OS built-in shell.\nASCII text editor; files require mounted storage.\n");
@@ -498,6 +528,7 @@ static const struct {
     {"help", help, 0, "Show commands"},
     {"clear", clear, 0, "Clear the terminal"},
     {"mem", memory, 0, "Memory statistics"},
+    {"mode", mode, 0, "Show or change the display layout"},
     {"echo", echo, 0, "Print text"},
     {"pwd", pwd, 0, "Current directory"},
     {"cd", directory, DIR_CD, "Change directory"},
@@ -537,20 +568,48 @@ static void execute(Terminal* t) {
     write(t, "Unknown command. Type 'help'.\n");
 }
 
+static void set_terminal_size(Terminal* t, uint32_t columns, uint32_t rows) {
+    t->columns = columns;
+    t->rows = rows;
+    t->input_limit = columns * (rows - 1) - 6; /* Reserve the longer edit prompt. */
+    if (t->input_limit >= TERMINAL_COMMAND_SIZE) t->input_limit = TERMINAL_COMMAND_SIZE - 1;
+}
+
+void terminal_resize(Terminal* t, uint32_t columns, uint32_t rows) {
+    uint32_t first = t->row >= rows ? t->row - rows + 1 : 0;
+    for (uint32_t row = 0; row < rows; row++) {
+        uint32_t kept = row + first < t->rows ? t->columns : 0;
+        if (kept > columns) kept = columns;
+        if (kept && first) memcpy(t->cells[row], t->cells[row + first], kept);
+        for (uint32_t col = kept; col < columns; col++) t->cells[row][col] = ' ';
+        t->dirty[row] = 1;
+    }
+    t->row -= first;
+    if (t->column > columns) t->column = columns;
+    set_terminal_size(t, columns, rows);
+    if (t->editing) editor_draw(t);
+    else if (t->length) {
+        /* A hidden console may still have an input line from the old width. */
+        TerminalOutputFn output = t->output;
+        t->output = NULL;
+        newline(t);
+        terminal_prompt(t);
+        for (uint32_t i = 0; i < t->length; i++) put(t, t->secret ? '*' : t->command[i]);
+        t->output = output;
+    }
+}
+
 uint32_t terminal_init(Terminal* t, uint32_t columns, uint32_t rows,
                        TerminalInfoFn info, TerminalOutputFn output, void* context) {
     if (!t || columns < 16 || columns > TEXT_MAX_COLUMNS || rows < 4 || rows > TERMINAL_MAX_ROWS) return 0;
-    t->columns = columns;
-    t->rows = rows;
-    t->length = t->overflow = 0;
+    set_terminal_size(t, columns, rows);
+    t->length = t->overflow = t->layout_changed = 0;
     t->editing = t->document_size = 0;
     t->command[0] = 0;
     memset(&t->job, 0, sizeof(t->job));
     t->secret = NULL;
     memset(t->cwd, 0, sizeof(t->cwd));
     memcpy(t->cwd, "/ram", 5);
-    t->input_limit = columns * (rows - 1) - 6; /* Reserve the longer edit prompt. */
-    if (t->input_limit >= TERMINAL_COMMAND_SIZE) t->input_limit = TERMINAL_COMMAND_SIZE - 1;
     t->info = info;
     t->output = output;
     t->context = context;

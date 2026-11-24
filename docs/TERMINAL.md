@@ -13,6 +13,7 @@ or serial at **115200 baud, 8N1**, with local echo disabled.
 | `help` | List commands |
 | `clear` | Clear the terminal |
 | `mem` | Show memory information |
+| `mode [horizontal \| landscape \| portrait]` | Show or change the display layout |
 | `echo text` | Print text |
 | `about` | About the terminal |
 | `pwd` | Print current directory |

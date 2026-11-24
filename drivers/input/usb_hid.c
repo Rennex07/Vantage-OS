@@ -159,7 +159,8 @@ enum {
     KEYBOARD_A = 0x04, KEYBOARD_C = 0x06, KEYBOARD_L = 0x0f, KEYBOARD_Z = 0x1d,
     KEYBOARD_1 = 0x1e, KEYBOARD_0 = 0x27, KEYBOARD_ENTER = 0x28, KEYBOARD_ESCAPE = 0x29,
     KEYBOARD_BACKSPACE = 0x2a, KEYBOARD_SPACE = 0x2c, KEYBOARD_SLASH = 0x38,
-    KEYBOARD_CAPS_LOCK = 0x39, KEYBOARD_SCROLL_LOCK = 0x47, KEYPAD_NUM_LOCK = 0x53,
+    KEYBOARD_CAPS_LOCK = 0x39, KEYBOARD_F1 = 0x3a, KEYBOARD_F4 = 0x3d,
+    KEYBOARD_SCROLL_LOCK = 0x47, KEYPAD_NUM_LOCK = 0x53,
     KEYPAD_DIVIDE = 0x54, KEYPAD_ADD = 0x57, KEYPAD_ENTER = 0x58, KEYPAD_1 = 0x59,
     KEYPAD_0 = 0x62, KEYPAD_DECIMAL = 0x63, KEYPAD_EQUAL = 0x67,
     MOD_CONTROL = 0x11, MOD_SHIFT = 0x22, MOD_ALT_GUI = 0xcc
@@ -199,6 +200,7 @@ static KeyEvent translate_key(uint8_t usage, uint8_t modifiers, uint8_t leds) {
     if (usage == KEYBOARD_ENTER || usage == KEYPAD_ENTER) return (KeyEvent){KEY_ENTER, 0};
     if (usage == KEYBOARD_BACKSPACE) return (KeyEvent){KEY_BACKSPACE, 0};
     if (usage == KEYBOARD_ESCAPE) return (KeyEvent){KEY_HOME, 0};
+    if (usage >= KEYBOARD_F1 && usage <= KEYBOARD_F4) return (KeyEvent){KEY_WORKSPACE, usage - KEYBOARD_F1};
     return none;
 }
 

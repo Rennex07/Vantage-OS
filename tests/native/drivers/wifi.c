@@ -160,6 +160,8 @@ static void transmit(void) {
     else if (command == 127) { put32(response + 16, (uint32_t)-55); bytes = 12; }
     else if (command == 2) CHECK(radio.country);
     else if (command == 268) CHECK(get16(p + 28) == 8 && get16(p + 30) == 1);
+    /* Firmware may pad GET responses to the request buffer length. */
+    if (command == 262 && !strcmp((const char*)p + 28, "clmload_status")) bytes = payload;
     /* SET replies can echo the original length without returning a payload. */
     put32(response + 4, (flags & 2) ? payload : bytes);
     if (radio.mode != 1) enqueue(0, response, bytes + 16);

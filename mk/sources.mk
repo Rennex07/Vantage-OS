@@ -48,6 +48,8 @@ SCHEDULER_SOURCES := \
 
 UI_SOURCES := \
     kernel/ui/canvas.c \
+    kernel/ui/glass.c \
+    kernel/ui/motion.c \
     kernel/ui/raster.c \
     kernel/ui/render.c \
     kernel/ui/window_manager.c

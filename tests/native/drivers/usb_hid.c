@@ -136,7 +136,9 @@ static int key_mapping(void) {
         {0x54, 0, KEY_TEXT, '/'}, {0x67, 0, KEY_TEXT, '='},
         {0x04, 0x04, KEY_NONE, 0}, {0x04, 0x80, KEY_NONE, 0}, {0x04, 1, KEY_NONE, 0},
         {0x06, 0x41, KEY_NONE, 0}, {0x32, 0, KEY_NONE, 0}, {0x2b, 0, KEY_NONE, 0},
-        {0x3a, 0, KEY_NONE, 0}, {0x4f, 0, KEY_NONE, 0}, {0x62, 0, KEY_NONE, 0}
+        {0x3a, 0, KEY_WORKSPACE, 0}, {0x3b, 0, KEY_WORKSPACE, 1}, {0x3c, 0, KEY_WORKSPACE, 2},
+        {0x3d, 0, KEY_WORKSPACE, KEY_WORKSPACE_OVERVIEW},
+        {0x4f, 0, KEY_NONE, 0}, {0x62, 0, KEY_NONE, 0}
     };
     UsbHidKeyboard keyboard;
     usb_hid_keyboard_reset(&keyboard);

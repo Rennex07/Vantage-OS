@@ -51,7 +51,8 @@ class ProcessMachine(CpuMachine):
         self.console = bytearray()
         self.device_calls = []
         self.keys = []
-        for name in ('fb_wait_frame', 'canvas_present', 'pi4_drivers_poll', 'canvas_clear', 'canvas_set_color'):
+        for name in ('fb_wait_frame', 'canvas_present', 'pi4_drivers_poll', 'canvas_clear', 'canvas_set_color',
+                     'canvas_glass', 'canvas_overlay', 'canvas_wallpaper'):
             self.stub(name, lambda *a, name=name: self.device_calls.append(name))
         self.stub('uart_write_bytes', self.uart)
         self.stub('key_read', self.key)

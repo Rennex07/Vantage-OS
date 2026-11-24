@@ -31,6 +31,7 @@ typedef struct {
 struct Terminal {
     uint32_t columns, rows, column, row;
     uint32_t length, input_limit, overflow;
+    uint32_t layout_changed;
     char cells[TERMINAL_MAX_ROWS][TEXT_MAX_COLUMNS];
     char command[TERMINAL_COMMAND_SIZE];
     uint8_t dirty[TERMINAL_MAX_ROWS];
@@ -50,6 +51,7 @@ struct Terminal {
 
 uint32_t terminal_init(Terminal* terminal, uint32_t columns, uint32_t rows,
                        TerminalInfoFn info, TerminalOutputFn output, void* context);
+void terminal_resize(Terminal* terminal, uint32_t columns, uint32_t rows);
 void terminal_key(Terminal* terminal, const KeyEvent* event);
 
 enum { EDIT_SAVE, EDIT_EXIT, EDIT_UP, EDIT_DOWN, EDIT_LEFT, EDIT_RIGHT, EDIT_NEW, EDIT_DROP };
@@ -58,10 +60,18 @@ void terminal_touch(Terminal* terminal, const TouchEvent* event);
 uint32_t terminal_editor_selected(const Terminal* terminal, uint32_t row);
 
 void terminal_app_init(void);
-void terminal_app_step(void);
+uint32_t terminal_app_step(void);
+uint32_t terminal_app_step_filtered(uint32_t (*filter)(const TouchContact*, uint32_t eligible));
+void terminal_app_cancel_touches(void);
+uint32_t terminal_app_render(void);
 void terminal_app_open(void);
+void terminal_app_select_desktop(uint32_t desktop);
+void terminal_app_service_hidden(uint32_t visible);
+uint32_t terminal_app_has_jobs(void);
 uint32_t terminal_app_closed(void);
 uint32_t terminal_app_needs_frame(void);
+enum { TERMINAL_STEP_IDLE, TERMINAL_STEP_RESIZED, TERMINAL_STEP_GESTURE, TERMINAL_STEP_DESKTOP };
+enum { TOUCH_FILTER_PASS, TOUCH_FILTER_SKIP, TOUCH_FILTER_DEFER };
 
 void terminal_write(Terminal* terminal, const char* text);
 void terminal_put(Terminal* terminal, char character);

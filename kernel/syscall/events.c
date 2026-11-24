@@ -49,6 +49,8 @@ uint32_t event_read_touch(TouchContact* contact) {
     return 1;
 }
 
+void event_discard_touch(void) { input_events &= ~EVENT_TOUCH; }
+
 static uint32_t input_ready(uint32_t interests) {
     uint32_t usb_ready = 0;
 #if VANTAGE_USB && !defined(VANTAGE_SIM)

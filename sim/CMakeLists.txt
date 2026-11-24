@@ -9,6 +9,17 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/VantageHost.cmake")
 include("${VANTAGE_ROOT}/cmake/VantageSDL.cmake")
 include("${VANTAGE_ROOT}/cmake/VantageTLS.cmake")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+set(contours "${CMAKE_CURRENT_BINARY_DIR}/contours_asset.c")
+add_custom_command(OUTPUT "${contours}"
+  COMMAND "${Python3_EXECUTABLE}" -B "${VANTAGE_ROOT}/tools/embed_contours.py"
+    "${VANTAGE_ROOT}/kernel/ui/assets/contours.rgb565"
+    "${VANTAGE_ROOT}/kernel/ui/assets/contours-landscape.rgb565" "${contours}"
+  DEPENDS "${VANTAGE_ROOT}/tools/embed_contours.py"
+    "${VANTAGE_ROOT}/kernel/ui/assets/contours.rgb565"
+    "${VANTAGE_ROOT}/kernel/ui/assets/contours-landscape.rgb565"
+  VERBATIM)
 
 # Share application and kernel services; replace only the platform/transport.
 add_library(vantage_sim_core STATIC
@@ -31,6 +42,9 @@ add_library(vantage_sim_core STATIC
   "${VANTAGE_ROOT}/kernel/net/socket.c"
   "${VANTAGE_ROOT}/kernel/net/tcp.c"
   "${VANTAGE_ROOT}/kernel/ui/canvas.c"
+  "${VANTAGE_ROOT}/kernel/ui/glass.c"
+  "${VANTAGE_ROOT}/kernel/ui/motion.c"
+  "${contours}"
   "${VANTAGE_ROOT}/kernel/ui/window_manager.c"
   "${VANTAGE_ROOT}/user/apps/terminal/keyboard.c"
   "${VANTAGE_ROOT}/user/apps/terminal/terminal.c"
@@ -41,6 +55,7 @@ add_library(vantage_sim_core STATIC
   "${VANTAGE_ROOT}/user/apps/terminal/net_profiles.c"
   "${VANTAGE_ROOT}/user/apps/terminal/net_tools.c"
   "${VANTAGE_ROOT}/user/lib/user_lib.c"
+  platform/desktop_assets.c
   platform/display_sim.c
   platform/net_peer.c
   platform/net_sim.c
@@ -50,11 +65,22 @@ target_link_libraries(vantage_sim_core PUBLIC vantage_sdl vantage_tls)
 if(WIN32)
   target_link_libraries(vantage_sim_core PUBLIC bcrypt)
 endif()
+if(WIN32 AND MSVC)
+  enable_language(CXX)
+  target_sources(vantage_sim_core PRIVATE platform/touchpad_win.cpp)
+  target_compile_features(vantage_sim_core PRIVATE cxx_std_20)
+  target_compile_definitions(vantage_sim_core PRIVATE VANTAGE_WINDOWS_TOUCHPAD)
+  target_link_libraries(vantage_sim_core PUBLIC comctl32 runtimeobject)
+endif()
 
 add_executable(vantage_sim main.c platform/storage_host.c)
 vantage_host_target(vantage_sim)
 target_link_libraries(vantage_sim PRIVATE vantage_sim_core)
 vantage_copy_sdl_runtime(vantage_sim)
+foreach(asset desktop-glyphs.a8 desktop-wallpaper.bmp JetBrainsMono-OFL.txt)
+  add_custom_command(TARGET vantage_sim POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/${asset}" "$<TARGET_FILE_DIR:vantage_sim>/${asset}")
+endforeach()
 
 if(BUILD_TESTING)
   foreach(target vantage_sim_smoke terminal_smoke editor_touch)
@@ -76,13 +102,19 @@ if(BUILD_TESTING)
     set_tests_properties(${name} PROPERTIES LABELS simulator
       ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" TIMEOUT 15)
   endforeach()
-  set_tests_properties(simulator_smoke PROPERTIES TIMEOUT 10)
+  set_tests_properties(simulator_smoke PROPERTIES TIMEOUT 20)
+  add_test(NAME desktop_landscape COMMAND vantage_sim_smoke --landscape)
+  set_tests_properties(desktop_landscape PROPERTIES LABELS simulator TIMEOUT 25
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+  add_dependencies(vantage_sim_smoke vantage_sim)
+  add_test(NAME desktop_high_density COMMAND vantage_sim_smoke --hd)
+  set_tests_properties(desktop_high_density PROPERTIES LABELS simulator TIMEOUT 15
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
   add_executable(terminal_storage_test tests/terminal_storage.c platform/storage_host.c)
   vantage_test_target(terminal_storage_test)
   target_link_libraries(terminal_storage_test PRIVATE vantage_sim_core)
   vantage_copy_sdl_runtime(terminal_storage_test)
-  find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME terminal_storage_reboot COMMAND "${Python3_EXECUTABLE}" -B
     "${VANTAGE_ROOT}/tests/tools/terminal_storage_roundtrip.py" "$<TARGET_FILE:terminal_storage_test>")
   set_tests_properties(terminal_storage_reboot PROPERTIES LABELS "simulator;storage" TIMEOUT 120)

@@ -15,7 +15,7 @@ from memory_management import Image
 from tasks import signed
 from file_storage import Disk, FileMachine
 from processes import ProcessMachine
-from terminal import TerminalMachine
+from terminal import CONSOLE_TOP_ROW, TerminalMachine
 
 OPEN, READ, WRITE, SEEK, CLOSE, LIST, REMOVE = range(32, 39)
 DIRECTORY = 39
@@ -78,6 +78,30 @@ class FileTests(unittest.TestCase):
         self.assertEqual(call('files_close', 99, handle), 0)
         return bytes(m.uc.mem_read(KERNEL_BUFFER + 4096, count))
 
+    def test_display_mode_survives_remount(self):
+        def start_display(m):
+            m.call('render_init', self.image.symbols['renderer'], 0x6400000, 800, 480)
+            m.call('canvas_resize', 800, 480)
+            if 'mouse' in self.image.symbols:
+                m.call('usb_hid_mouse_init', self.image.symbols['mouse'], 800, 480, 400, 240)
+
+        start_display(self.m)
+        self.assertEqual(self.m.call('env_display_mode', 2), 0)
+        self.assertEqual(self.kernel_read(self.m, b'/ram/.display-mode'), b'\x02')
+
+        reboot = FileMachine(self.image, self.m.disk)
+        reboot.start()
+        self.assertEqual(reboot.mount_files(), 0)
+        start_display(reboot)
+        reboot.call('env_restore_display_mode')
+        self.assertEqual(reboot.call('env_display_mode', 0), 2)
+        self.assertEqual(reboot.call('canvas_text_columns'), 60)
+        self.assertEqual(reboot.call('canvas_text_rows'), 50)
+        self.assertEqual(reboot.call('fb_is_landscape'), 0)
+        if 'mouse' in self.image.symbols:
+            mouse = bytes(reboot.uc.mem_read(self.image.symbols['mouse'], 16))
+            self.assertEqual(struct.unpack('<4i', mouse), (239, 400, 480, 800))
+
     def test_el0_file_calls_round_trip_through_copied_payloads(self):
         m = FileProcessMachine(self.image)
         data = bytearray(0xf00)
@@ -125,14 +149,14 @@ class FileTests(unittest.TestCase):
         self.assertEqual(m.mount_files(), 0)
         m.launch(booted=True)
         m.command('edit hello')
-        self.assertEqual(m.rows[2], 'Edit   /ram/hello')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], 'Edit   /ram/hello')
         m.command('written by terminal')
         # Tap Save, then Exit, on the editor's control row above the keyboard.
         for x in (30, 150):
-            m.touches.extend(((1, x, 440), (3, x, 440)))
+            m.touches.extend(((1, x, 424), (3, x, 424)))
             m.step()
         self.assertIn('Saved.', m.output.decode())
-        self.assertEqual(m.rows[2], 'Editor closed.')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], 'Editor closed.')
         self.assertEqual(self.kernel_read(m), b'written by terminal\n')
         m.command('cat hello')
         self.assertIn('written by terminal', m.output.decode().split('Editor closed.')[-1])
@@ -170,10 +194,10 @@ class FileTests(unittest.TestCase):
         m.launch(booted=True)
         for command in ('mkdir docs', 'cd docs', 'mkdir empty', 'pwd', 'ls', 'edit note'):
             m.command(command)
-        self.assertEqual(m.rows[2], 'Edit   /ram/docs/note')
+        self.assertEqual(m.rows[CONSOLE_TOP_ROW], 'Edit   /ram/docs/note')
         m.command('nested ARM')
         for x in (30, 150):
-            m.touches.extend(((1, x, 440), (3, x, 440)))
+            m.touches.extend(((1, x, 424), (3, x, 424)))
             m.step()
         self.assertEqual(self.kernel_read(m, b'/ram/docs/note'), b'nested ARM\n')
         for command in ('cat ./note', 'rm note', 'rmdir empty', 'cd ../..', 'pwd', 'rmdir docs'):

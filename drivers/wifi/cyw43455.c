@@ -417,7 +417,16 @@ static int control(Wifi* w, uint32_t command, int set, const void* input, unsign
     if (!w->control_ready) return fail(w, HW_TIMEOUT);
     erase(w->rx, sizeof(w->rx));
     if (w->control_status) { erase(w->control, sizeof(w->control)); return HW_IO; }
-    if (!set && w->control_length > capacity) { erase(w->control, sizeof(w->control)); return HW_NO_SPACE; }
+    if (!set && w->control_length > capacity) {
+        /* clmload_status is a fixed-width value. Firmware may return the
+         * entire request buffer with padding following those four bytes. */
+        if (command != 262 || capacity != 4 || input_bytes != sizeof("clmload_status") ||
+            memcmp(input, "clmload_status", sizeof("clmload_status")) || w->control_length != payload) {
+            erase(w->control, sizeof(w->control));
+            return HW_NO_SPACE;
+        }
+        w->control_length = capacity;
+    }
     if (!set && w->control_length) memcpy(output, w->control, w->control_length);
     if (output_bytes) *output_bytes = set ? 0 : w->control_length;
     erase(w->control, sizeof(w->control));
@@ -530,9 +539,16 @@ int wifi_boot(Wifi* w, const WifiBus* bus, const WifiFirmware* f) {
         variable(w, "country", 0, NULL, 0, applied_country, sizeof(applied_country), &actual) != HW_OK || actual != 12 ||
         applied_country[0] != country[0] || applied_country[1] != country[1] ||
         applied_country[8] != country[8] || applied_country[9] != country[9] ||
-        (f->country_revision >= 0 && le32(applied_country + 4) != (uint32_t)f->country_revision) ||
-        var_int(w, "bus:txglom", 0) != HW_OK || command_int(w, 86, 0) != HW_OK ||
-        command_int(w, 20, 1) != HW_OK || var_int(w, "roam_off", 1) != HW_OK) return fail(w, HW_IO);
+        (f->country_revision >= 0 && le32(applied_country + 4) != (uint32_t)f->country_revision))
+        return fail(w, HW_IO);
+    w->boot_stage = "disable txglom";
+    if (var_int(w, "bus:txglom", 0) != HW_OK) return fail(w, HW_IO);
+    w->boot_stage = "set power management";
+    if (command_int(w, 86, 0) != HW_OK) return fail(w, HW_IO);
+    w->boot_stage = "set infrastructure mode";
+    if (command_int(w, 20, 1) != HW_OK) return fail(w, HW_IO);
+    w->boot_stage = "disable roaming";
+    if (var_int(w, "roam_off", 1) != HW_OK) return fail(w, HW_IO);
     /* Keep the radio powered while unassociated so scans can run; select
      * active probing for scans. */
     if (var_int(w, "mpc", 0) != HW_OK || command_int(w, 49, 0) != HW_OK) return fail(w, HW_IO);

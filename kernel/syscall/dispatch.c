@@ -10,6 +10,7 @@
 #include <vantage/kernel/net.h>
 #include <vantage/kernel/user_access.h>
 #include <vantage/kernel/usb_media.h>
+#include <vantage/kernel/window_manager.h>
 
 #ifndef VANTAGE_SIM
 #include <vantage/platform/pi4/io.h>
@@ -76,6 +77,7 @@ uint64_t handle_sys_call(uint64_t syscall_id, uint64_t arg0) {
         if (syscall_id >= SYS_BT_STATUS && syscall_id <= SYS_BT_DEVICE)
             return (uint64_t)(int64_t)BT_UNAVAILABLE;
         if (syscall_id == SYS_EVENT_WAIT) return (uint64_t)(int64_t)-1;
+        if (syscall_id == SYS_DISPLAY_MODE) return (uint64_t)(int64_t)DISPLAY_MODE_ERROR;
         return 0;
     }
 #endif
@@ -100,6 +102,7 @@ uint64_t handle_sys_call(uint64_t syscall_id, uint64_t arg0) {
         return (uint64_t)(int64_t)bluetooth_call(syscall_id, arg0);
     if (syscall_id == SYS_EVENT_WAIT)
         return (uint64_t)(int64_t)event_wait((uint32_t)arg0, (uint32_t)(arg0 >> 32));
+    if (syscall_id == SYS_DISPLAY_MODE) return (uint64_t)(int64_t)env_display_mode(arg0);
     if (syscall_id == SYS_TOUCH_READ || syscall_id == SYS_TOUCH_CONTACT_READ) {
         TouchContact contact = {0};
         const void* payload = &contact.event;
@@ -147,6 +150,11 @@ uint64_t handle_sys_call(uint64_t syscall_id, uint64_t arg0) {
         if (!fetch(&row, arg0, sizeof(row), sizeof(uint32_t))) return 0;
         return canvas_text_row(&row);
     }
+    else if (syscall_id == SYS_CANVAS_TEXT_ROW_AT) {
+        TextRowAt request;
+        if (!fetch(&request, arg0, sizeof(request), sizeof(uint32_t))) return 0;
+        return canvas_text_row_at(request.x, &request.row);
+    }
     else if (syscall_id == SYS_CONSOLE_INFO) {
         ConsoleInfo info = {0};
         if (!writable(arg0, sizeof(info), sizeof(uint64_t))) return 0;
@@ -183,6 +191,22 @@ uint64_t handle_sys_call(uint64_t syscall_id, uint64_t arg0) {
         CanvasButton button;
         if (!fetch(&button, arg0, sizeof(button), sizeof(uint32_t))) return 0;
         return canvas_button(&button);
+    }
+    else if (syscall_id == SYS_CANVAS_GLASS) {
+        CanvasGlass glass;
+        if (!fetch(&glass, arg0, sizeof(glass), sizeof(uint32_t))) return 0;
+        return canvas_glass(&glass);
+    }
+    else if (syscall_id == SYS_CANVAS_OVERLAY) {
+        CanvasOverlay overlay;
+        if (!fetch(&overlay, arg0, sizeof(overlay), sizeof(uint32_t))) return 0;
+        return canvas_overlay(&overlay);
+    }
+    else if (syscall_id == SYS_CANVAS_WALLPAPER) return arg0 ? 0 : canvas_wallpaper();
+    else if (syscall_id == SYS_CANVAS_MOTION) {
+        CanvasMotion motion;
+        if (!fetch(&motion, arg0, sizeof(motion), sizeof(uint32_t))) return 0;
+        return canvas_motion(&motion);
     }
     else if (syscall_id == SYS_TIME_US) return time_us();
 

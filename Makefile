@@ -14,6 +14,7 @@ include tools/bearssl-pin.mk
 
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
 OBJECTS += $(patsubst %.s,$(BUILD_DIR)/%.o,$(S_SOURCES))
+OBJECTS += $(BUILD_DIR)/kernel/ui/contours_asset.o
 # The user program brings its own copy of the freestanding memory routines.
 USER_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(USER_ASM_SOURCES))
 USER_OBJECTS += $(patsubst %.c,$(BUILD_DIR)/%.o,$(USER_SOURCES)) $(BUILD_DIR)/lib/memory.o
@@ -93,6 +94,13 @@ $(BUILD_DIR)/user/terminal.bin: $(BUILD_DIR)/user/terminal.elf
 
 $(BUILD_DIR)/kernel/boot/terminal_image.o: $(BUILD_DIR)/user/terminal.bin
 $(BUILD_DIR)/kernel/boot/terminal_image.o: CFLAGS += -Wa,-I$(BUILD_DIR)/user
+
+$(BUILD_DIR)/kernel/ui/contours_asset.c: kernel/ui/assets/contours.rgb565 kernel/ui/assets/contours-landscape.rgb565 tools/embed_contours.py
+	@mkdir -p $(dir $@)
+	"$(PYTHON)" tools/embed_contours.py $(filter %.rgb565,$^) $@
+
+$(BUILD_DIR)/kernel/ui/contours_asset.o: $(BUILD_DIR)/kernel/ui/contours_asset.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)

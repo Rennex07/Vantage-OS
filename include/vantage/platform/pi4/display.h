@@ -2,6 +2,9 @@
 
 #include <vantage/base.h>
 
+void fb_set_landscape(uint32_t landscape);
+uint32_t fb_is_landscape(void);
+
 #define MBOX_BASE 0xFE00B880
 #define MBOX_READ (MBOX_BASE + 0x00)
 #define MBOX_STATUS (MBOX_BASE + 0x18)

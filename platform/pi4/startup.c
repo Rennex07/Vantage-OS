@@ -129,7 +129,9 @@ static const NetLink* ethernet_start(void) {
 #if VANTAGE_USB
 static void usb_start(void) {
     Pi4UsbProbe usb;
-    int usb_result = pi4_usb_input_start(pi4_hardware_ops(), &usb, TOUCH_HEIGHT, TOUCH_WIDTH);
+    int usb_result = pi4_usb_input_start(pi4_hardware_ops(), &usb,
+                                        fb_is_landscape() ? TOUCH_WIDTH : TOUCH_HEIGHT,
+                                        fb_is_landscape() ? TOUCH_HEIGHT : TOUCH_WIDTH);
     if (usb_result == HW_OK) {
         uart_writeText("[OK] VL805 xHCI running: version ");
         uart_writeHex(usb.version);

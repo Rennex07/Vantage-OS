@@ -38,7 +38,7 @@ void main(uintptr_t dtb) {
             for (;;) __asm__ volatile("wfe");
         }
     }
-    env_Init(480, 800);
+    env_Init(800, 480);
     if (!mmu_is_enabled() || !irq_init_core())
         mm_halt("[ERR] GIC timer interrupt unavailable; boot halted\n");
     if (!parallel_init() || !parallel_self_test())
@@ -81,6 +81,7 @@ void main(uintptr_t dtb) {
     uart_writeText("[INFO] SD storage disabled at build time (STORAGE=0)\n");
 #endif
 
+    env_restore_display_mode();
     uart_writeText("\n[OK] Vantage booted!...\n");
 
     /* Pinned to core 0, which owns the display, input and file services. */

@@ -10,8 +10,10 @@
 void user_task(void);
 
 int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
+    if (argc > 1 && (argc != 2 || (strcmp(argv[1], "--portrait") && strcmp(argv[1], "--landscape")))) {
+        fprintf(stderr, "Usage: vantage_sim [--landscape | --portrait]\n");
+        return 2;
+    }
 
     const char* storage = getenv("VANTAGE_STORAGE_IMAGE");
     if (storage) {
@@ -29,7 +31,11 @@ int main(int argc, char* argv[]) {
     sim_net_attach();
     const char* ethernet = getenv("VANTAGE_SIM_ETHERNET");
     if (ethernet && !strcmp(ethernet, "1")) sim_net_set_cable(1);
-    env_Init(480, 800);
+    uint32_t mode = sim_load_display_mode();
+    if (argc == 2) mode = !strcmp(argv[1], "--portrait") ? DISPLAY_MODE_PORTRAIT : DISPLAY_MODE_HORIZONTAL;
+    uint32_t wide = mode == DISPLAY_MODE_HORIZONTAL;
+    sim_enable_hd();
+    env_Init(wide ? 800 : 480, wide ? 480 : 800);
     sim_set_coordinate_overlay(0);
     SDL_SetWindowTitle(SDL_GetWindowFromID(1), "Vantage OS");
     user_task();

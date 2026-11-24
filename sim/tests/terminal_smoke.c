@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
     glyph(renderer, 0, 4, 'h', FG, BG, 0);
     tap(0, 3); tap(0, 1); /* Shift + Q */
     terminal_app_step();
-    glyph(renderer, 2, 18, 'Q', FG, BG, 0); /* One help row per command. */
+    glyph(renderer, 2, 19, 'Q', FG, BG, 0); /* One help row per command. */
     key(SDLK_c, KMOD_CTRL); text("clear"); key(SDLK_RETURN, KMOD_NONE); terminal_app_step();
 
     text("helx"); key(SDLK_BACKSPACE, KMOD_NONE); text("p"); key(SDLK_RETURN, KMOD_NONE);
@@ -185,6 +185,13 @@ int main(int argc, char** argv) {
     row.row = ~0U; CHECK(!sys_canvas_text_row(&row));
     row.row = 10; row.length = TEXT_MAX_COLUMNS + 1; CHECK(!sys_canvas_text_row(&row));
     row.length = 2; row.cursor = 2; CHECK(!sys_canvas_text_row(&row));
+    row.cursor = 1;
+    row.text[0] = 'A'; row.text[1] = ' ';
+    CHECK(sys_canvas_text_row_at(24, &row)); sys_canvas_present();
+    glyph(renderer, 3, 10, 'A', row.foreground, row.background, 0);
+    glyph(renderer, 4, 10, ' ', row.foreground, row.background, 1);
+    CHECK(!sys_canvas_text_row_at(472, &row));
+    CHECK(!sys_canvas_text_row_at(~0U, &row));
     {
         CanvasButton button = {0};
         button.x = ~0U; button.width = button.height = 40;

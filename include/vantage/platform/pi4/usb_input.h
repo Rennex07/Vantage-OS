@@ -7,6 +7,7 @@
 /* USB=1, core 0 with DAIF masked. Coordinates use the logical canvas. */
 int pi4_usb_input_start(const HwOps* io, Pi4UsbProbe* probe, int width, int height);
 void pi4_usb_input_poll(void);
+void pi4_usb_input_resize(int width, int height);
 
 /* Pop one queued event, or return 0 without writing the output. */
 uint32_t pi4_usb_key_read(KeyEvent* event);

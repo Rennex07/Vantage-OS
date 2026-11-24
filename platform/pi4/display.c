@@ -8,6 +8,7 @@
 #include <vantage/arch/mmu.h>
 #include <vantage/kernel/render.h>
 #include <vantage/kernel/memory.h>
+#include <vantage/kernel/platform.h>
 
 #include <vantage/platform/pi4/io.h>
 #if VANTAGE_USB
@@ -39,6 +40,19 @@ static uint32_t lastSwap;
  * draws into its own surface, so a runtime fallback never has to allocate. */
 static uint32_t* backBuffer;
 static Renderer renderer;
+static uint32_t landscape_canvas;
+
+void fb_set_landscape(uint32_t landscape) { landscape_canvas = landscape; }
+uint32_t fb_is_landscape(void) { return landscape_canvas; }
+
+uint32_t fb_resize_canvas(uint32_t width, uint32_t height) {
+    if (!renderer.pixels || renderer.busy || display_frozen ||
+        !((width == renderer.width && height == renderer.height) ||
+          (width == renderer.height && height == renderer.width))) return 0;
+    fb_set_landscape(width > height);
+    fb_canvas_changed();
+    return 1;
+}
 
 #if VANTAGE_USB
 typedef struct {
@@ -74,15 +88,17 @@ static void draw_cursor(volatile uint32_t* page, Cursor cursor) {
     };
     if (!cursor.visible) return;
     for (unsigned int row = 0; row < sizeof(shape) / sizeof(shape[0]); row++) {
-        uint32_t sx = (uint32_t)cursor.y + row;
-        if (sx >= renderer.width) break;
         for (unsigned int col = 0; col < sizeof(shape[0]) - 1; col++) {
             uint32_t x = (uint32_t)cursor.x + col;
-            if (x >= pageHeight) break;
+            uint32_t y = (uint32_t)cursor.y + row;
+            if (x >= (landscape_canvas ? renderer.width : pageHeight) ||
+                y >= (landscape_canvas ? pageHeight : renderer.width)) continue;
+            uint32_t screen_x = landscape_canvas ? x : y;
+            uint32_t screen_y = landscape_canvas ? y : pageHeight - 1 - x;
             char pixel = shape[row][col];
             /* Canvas to scanout uses the same rotation as put_pixel(). */
             if (pixel != ' ')
-                page[(size_t)(pageHeight - 1 - x) * (fbPitch / 4) + sx] =
+                page[(size_t)screen_y * (fbPitch / 4) + screen_x] =
                     pixel == '#' ? 0x00000000U : 0x00ffffffU;
         }
     }
@@ -276,14 +292,30 @@ void put_pixel(uint32_t x, uint32_t y, uint32_t color) {
 #if VANTAGE_USB
     frame_pending = 1;
 #endif
-    render_pixel(&renderer, y, 480 - 1 - x, color);
+    if (landscape_canvas) render_pixel(&renderer, x, y, color);
+    else render_pixel(&renderer, y, renderer.height - 1 - x, color);
+}
+
+CanvasRaster fb_canvas_raster(void) {
+    if (!renderer.pixels || renderer.busy) return (CanvasRaster){0};
+    if (landscape_canvas)
+        return (CanvasRaster){ renderer.pixels, 1, (int32_t)renderer.width, renderer.width, renderer.height };
+    return (CanvasRaster){ renderer.pixels + (renderer.height - 1) * renderer.width,
+                           -(int32_t)renderer.width, 1, renderer.height, renderer.width };
+}
+
+void fb_canvas_changed(void) {
+#if VANTAGE_USB
+    frame_pending = 1;
+#endif
 }
 
 void fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color) {
 #if VANTAGE_USB
     frame_pending = 1;
 #endif
-    render_fill(&renderer, y, 480 - x - w, h, w, color);
+    if (landscape_canvas) render_fill(&renderer, x, y, w, h, color);
+    else render_fill(&renderer, y, renderer.height - x - w, h, w, color);
 }
 
 void fb_wait_frame(void) {

@@ -13,6 +13,7 @@ static union {
     TouchContact contact;
     KeyEvent key;
     TextRow row;
+    TextRowAt positioned_row;
     ConsoleInfo info;
     ConsoleWrite write;
     BtStatus bt;
@@ -47,13 +48,23 @@ uint32_t touch_read(TouchContact* contact) {
 void canvas_set_color(uint32_t color) { (void)color; }
 void canvas_clear(void) {}
 void canvas_present(void) {}
+uint32_t canvas_glass(const CanvasGlass* glass) { (void)glass; return 0; }
+uint32_t canvas_overlay(const CanvasOverlay* overlay) { (void)overlay; return 0; }
+uint32_t canvas_wallpaper(void) { return 0; }
+uint32_t canvas_motion(const CanvasMotion* motion) { (void)motion; return 0; }
 uint32_t canvas_text_columns(void) { return 60; }
 uint32_t canvas_text_rows(void) { return 50; }
 uint64_t sim_backbuffer_bytes(void) { return 800 * 480 * 4; }
+int env_display_mode(uint64_t mode) {
+    return mode == DISPLAY_MODE_CURRENT ? DISPLAY_MODE_HORIZONTAL : DISPLAY_MODE_ERROR;
+}
 uint32_t canvas_text_row(const TextRow* row) {
     if ((uintptr_t)row >= (uintptr_t)user_mem.words && (uintptr_t)row < (uintptr_t)(user_mem.words + 64)) return 0;
     text_rows++;
     return row->length <= TEXT_MAX_COLUMNS;
+}
+uint32_t canvas_text_row_at(uint32_t x, const TextRow* row) {
+    return x == 24 && canvas_text_row(row);
 }
 uint32_t key_read(KeyEvent* event) {
     keys++;
@@ -150,7 +161,7 @@ int main(void) {
     if (circles != 1) return 1;
     {
         const uint64_t invalid[] = {0, (uint64_t)(uintptr_t)&kernel_event, end - 4, start + 1};
-        const uint64_t calls[] = {6, 7, 8, 10, 11};
+        const uint64_t calls[] = {6, 7, 8, 10, 11, SYS_CANVAS_TEXT_ROW_AT};
         size_t call, pointer;
         for (call = 0; call < sizeof(calls) / sizeof(calls[0]); call++)
             for (pointer = 0; pointer < sizeof(invalid) / sizeof(invalid[0]); pointer++)
@@ -160,6 +171,8 @@ int main(void) {
         if (!handle_sys_call(6, start) || keys != 1 || user_mem.key.character != 'a') return 1;
         user_mem.row.length = 60;
         if (!handle_sys_call(7, start) || text_rows != 1) return 1;
+        user_mem.positioned_row = (TextRowAt){ .x = 24, .row = { .length = 54 } };
+        if (!handle_sys_call(SYS_CANVAS_TEXT_ROW_AT, start) || text_rows != 2) return 1;
         if (!handle_sys_call(8, start) || user_mem.info.columns != 60 ||
             user_mem.info.memory_kind != CONSOLE_MEMORY_HOST ||
             user_mem.info.host_backbuffer_bytes != 1536000) return 1;

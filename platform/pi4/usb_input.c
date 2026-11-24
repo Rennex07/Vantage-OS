@@ -132,6 +132,21 @@ uint32_t pi4_usb_touch_read(TouchContact* contact) {
 uint32_t pi4_usb_key_pending(void) { return key_count != 0; }
 uint32_t pi4_usb_touch_pending(void) { return touch_count != 0; }
 
+void pi4_usb_input_resize(int width, int height) {
+    int x = mouse.x, y = mouse.y;
+    if (width > height) {
+        mouse.x = y;
+        mouse.y = height - 1 - x;
+    } else {
+        mouse.x = width - 1 - y;
+        mouse.y = x;
+    }
+    mouse.width = width;
+    mouse.height = height;
+    touch_head = touch_count = 0;
+    touch_active = 0;
+}
+
 uint32_t pi4_usb_cursor(int* x, int* y) {
     if (!mouse_device) return 0;
     *x = mouse.x;
